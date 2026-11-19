@@ -363,17 +363,38 @@ def draw_extras(tool):
                      anchor="w").pack(fill="x", pady=(ui.px(4), 0))
         drawn = True
     helpers = tool["helpers"]
+    book_url = tool["book_url"]
     channel = tool["slack_channel"]
-    if helpers or channel:
+    if helpers or book_url or channel:
         section = extras_section("Who can help")
+        text = section
+        if book_url:
+            # Booking time with them beats asking on Slack (JR 11-19). The
+            # link opens the tool page's facilitator schedule.
+            photo = ui.qr_photo(book_url, BADGE_QR_SIZE)
+            code = tk.Label(section, image=photo, bg=theme.CARD)
+            code.image = photo
+            code.pack(side="left", anchor="n", padx=(0, ui.px(16)))
+            text = tk.Frame(section, bg=theme.CARD)
+            text.pack(side="left", fill="x", expand=True, anchor="n")
+        labels = []
         if helpers:
-            names = tk.Label(section, text=station.names_line([h["name"] for h in helpers]), bg=theme.CARD,
-                             fg=theme.INK, font=ui.font(16, True), justify="left", anchor="w", wraplength=ui.px(300))
-            names.pack(fill="x")
-            section.bind("<Configure>", lambda event, label=names: label.config(wraplength=max(ui.px(120), event.width)))
-        if channel:
-            tk.Label(section, text=f"Ask in #{channel} on Slack", bg=theme.CARD, fg=theme.MUTED, font=ui.font(15),
-                     anchor="w").pack(fill="x", pady=(ui.px(4), 0))
+            labels.append(tk.Label(text, text=station.names_line([h["name"] for h in helpers]), bg=theme.CARD,
+                                   fg=theme.INK, font=ui.font(16, True), justify="left", anchor="w",
+                                   wraplength=ui.px(240)))
+            labels[-1].pack(fill="x")
+        if book_url:
+            labels.append(tk.Label(text, text="Scan to book a time with a facilitator", bg=theme.CARD, fg=theme.MUTED,
+                                   font=ui.font(15), justify="left", anchor="w", wraplength=ui.px(240)))
+            labels[-1].pack(fill="x", pady=(ui.px(4), 0))
+            fit_beside(section, code, labels)
+        else:
+            if channel:
+                labels.append(tk.Label(text, text=f"Ask in #{channel} on Slack", bg=theme.CARD, fg=theme.MUTED,
+                                       font=ui.font(15), justify="left", anchor="w", wraplength=ui.px(300)))
+                labels[-1].pack(fill="x", pady=(ui.px(4), 0))
+            section.bind("<Configure>", lambda event, ls=labels: [label.config(
+                wraplength=max(ui.px(120), event.width)) for label in ls])
         drawn = True
     return drawn
 

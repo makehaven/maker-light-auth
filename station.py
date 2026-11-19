@@ -363,6 +363,7 @@ def idle_tool(config):
         "badge": badge,
         "helpers": [h for h in (item.get("helpers") or []) if h.get("name")],
         "slack_channel": (item.get("slack_channel") or "").lstrip("#"),
+        "book_url": item.get("book_url") or "",
     }
 
 

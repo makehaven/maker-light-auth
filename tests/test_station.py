@@ -267,6 +267,9 @@ class IdleScreenTests(StationTestCase):
         self.assertEqual("LFP Badge", tool["badge"]["name"])
         self.assertEqual(["Darcy"], [h["name"] for h in tool["helpers"]])
         self.assertEqual("large-format-printer", tool["slack_channel"])
+        self.assertEqual("", tool["book_url"])
+        config["equipment"][0]["book_url"] = "http://x/i/7255#book-a-facilitator"
+        self.assertEqual("http://x/i/7255#book-a-facilitator", station.idle_tool(config)["book_url"])
 
     def test_idle_tool_copes_with_an_older_website(self):
         self.assertIsNone(station.idle_tool({}))
