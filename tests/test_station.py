@@ -253,6 +253,42 @@ class ReportTests(StationTestCase):
         self.assertEqual(2, len(station._load_pending_reports()))
 
 
+class IdleScreenTests(StationTestCase):
+    def test_idle_tool_reads_the_first_tool(self):
+        config = {"equipment": [{
+            "title": "Epson", "summary": " Prints banners. ", "image": "http://x/p.jpg",
+            "badge": {"name": "LFP Badge", "url": "http://x/badges/lfp", "steps": ["Watch the video"]},
+            "helpers": [{"name": "Darcy", "role": "Facilitator"}, {"name": ""}],
+            "slack_channel": "#large-format-printer",
+        }, {"title": "Other"}]}
+        tool = station.idle_tool(config)
+        self.assertEqual("Epson", tool["title"])
+        self.assertEqual("Prints banners.", tool["summary"])
+        self.assertEqual("LFP Badge", tool["badge"]["name"])
+        self.assertEqual(["Darcy"], [h["name"] for h in tool["helpers"]])
+        self.assertEqual("large-format-printer", tool["slack_channel"])
+
+    def test_idle_tool_copes_with_an_older_website(self):
+        self.assertIsNone(station.idle_tool({}))
+        tool = station.idle_tool({"equipment": [{"title": "Laser", "badge": {"name": "No link"}}]})
+        self.assertEqual(("", None, [], ""), (tool["summary"], tool["badge"], tool["helpers"], tool["slack_channel"]))
+
+    def test_names_line(self):
+        self.assertEqual("", station.names_line([]))
+        self.assertEqual("Darcy", station.names_line(["Darcy"]))
+        self.assertEqual("Darcy and Ruby", station.names_line(["Darcy", "Ruby"]))
+        self.assertEqual("Darcy, Ruby and Bob", station.names_line(["Darcy", "Ruby", "Bob"]))
+
+    def test_tool_photo_keeps_a_saved_copy_for_outages(self):
+        fake = self.serve(body=b"JPEGDATA")
+        url = fake.url + "/photo.jpg"
+        self.assertEqual(b"JPEGDATA", station.tool_photo(url))
+        fake.status = 500
+        self.assertEqual(b"JPEGDATA", station.tool_photo(url))
+        self.assertIsNone(station.tool_photo(fake.url + "/never-saved.jpg"))
+        self.assertIsNone(station.tool_photo(""))
+
+
 class DisplayTests(StationTestCase):
     def test_ended_reservations_drop_off_a_saved_copy(self):
         now = datetime(2026, 11, 5, 12, 0, tzinfo=timezone.utc)

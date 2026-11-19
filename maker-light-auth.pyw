@@ -4,9 +4,12 @@ Run with no setup: an unpaired computer asks for a pairing code, and a paired
 one fetches its config and falls back to the saved copy if the website is down.
 Type "exit" in the box to close the program.
 """
+import io
 import queue
 import threading
 import tkinter as tk
+
+from PIL import Image, ImageTk
 
 import station
 import station_browser
@@ -19,6 +22,10 @@ NO_CONFIG_RETRY_MS = 5000
 CLOCK_CHECK_MS = 30000
 DEFAULT_REFRESH_SECONDS = 900
 MAX_RESERVATIONS_SHOWN = 5
+MAX_RESERVATIONS_WITH_EXTRAS = 3  # Leaves room for the badge and helpers below
+TOOL_PHOTO_HEIGHT = 150
+TOOL_PHOTO_MAX_WIDTH = 240
+BADGE_QR_SIZE = 130
 
 LOGIN_HEADING = "Tap your card on the scanner box"
 LOGIN_HINT = "No card? Type your email below and press Enter."
@@ -56,6 +63,20 @@ body.grid_rowconfigure(0, weight=1)
 body.grid_columnconfigure(0, weight=5, uniform="side")
 
 login_card = ui.card(body, pad=36)
+# The tool: photo, name and what it's for, above the prompt (JR 11-19: the
+# waiting screen was mostly empty).
+tool_frame = tk.Frame(login_card, bg=theme.CARD)
+tool_photo_label = tk.Label(tool_frame, bg=theme.CARD)
+tool_text = tk.Frame(tool_frame, bg=theme.CARD)
+tool_text.pack(side="left", fill="both", expand=True)
+tool_title_label = tk.Label(tool_text, bg=theme.CARD, fg=theme.INK, font=ui.font(22, True), justify="left", anchor="w",
+                            wraplength=ui.px(300))
+tool_title_label.pack(fill="x")
+tool_summary_label = tk.Label(tool_text, bg=theme.CARD, fg=theme.MUTED, font=ui.font(15), justify="left", anchor="w",
+                              wraplength=ui.px(300))
+tool_summary_label.pack(fill="x", pady=(ui.px(6), 0))
+tool_photos = {}  # url -> PhotoImage, so a redraw doesn't download it again
+
 login_inner = tk.Frame(login_card, bg=theme.CARD)
 login_inner.pack(expand=True, fill="x")
 
@@ -97,10 +118,30 @@ def fit_text_to_card(event):
 login_inner.bind("<Configure>", fit_text_to_card)
 
 reservations_card = ui.card(body, pad=24)
-tk.Label(reservations_card, text="Upcoming reservations", bg=theme.CARD, fg=theme.INK, font=ui.font(20, True),
-         anchor="w").pack(fill="x", pady=(0, ui.px(12)))
+reservations_header = tk.Label(reservations_card, text="Upcoming reservations", bg=theme.CARD, fg=theme.INK,
+                               font=ui.font(20, True), anchor="w")
+reservations_header.pack(fill="x", pady=(0, ui.px(12)))
 reservations_list = tk.Frame(reservations_card, bg=theme.CARD)
-reservations_list.pack(fill="both", expand=True)
+reservations_list.pack(fill="x")
+# How to get the badge and who can help, under the reservations.
+extras_frame = tk.Frame(reservations_card, bg=theme.CARD)
+extras_frame.pack(fill="x")
+
+
+def fit_beside(frame, picture, labels):
+    """Wrap labels to the room left beside a picture, as the frame resizes.
+
+    Wrapping to the text's own frame doesn't work: that frame is as wide as
+    the unwrapped text asks for, so long lines run off the card.
+    """
+    def fit(event):
+        used = picture.winfo_reqwidth() + ui.px(20) if picture.winfo_manager() else 0
+        for label in labels:
+            label.config(wraplength=max(ui.px(120), event.width - used))
+    frame.bind("<Configure>", fit)
+
+
+fit_beside(tool_frame, tool_photo_label, [tool_title_label, tool_summary_label])
 
 
 def add_debug_message(message):
@@ -179,10 +220,20 @@ def show_config():
     else:
         welcome_label.pack_forget()
 
-    if display.get("show_reservations", True):
+    tool = station.idle_tool(config)
+    draw_tool(tool)
+    has_extras = draw_extras(tool)
+    show_reservations = display.get("show_reservations", True)
+    reservations_header.pack_forget()
+    reservations_list.pack_forget()
+    if show_reservations:
+        reservations_header.pack(fill="x", pady=(0, ui.px(12)), before=extras_frame)
+        reservations_list.pack(fill="x", before=extras_frame)
+    if show_reservations or has_extras:
         body.grid_columnconfigure(1, weight=4, uniform="side")
         reservations_card.grid(row=0, column=1, sticky="nsew", padx=(ui.px(28), 0))
-        draw_reservations()
+        if show_reservations:
+            draw_reservations(MAX_RESERVATIONS_WITH_EXTRAS if has_extras else MAX_RESERVATIONS_SHOWN)
     else:
         reservations_card.grid_forget()
         body.grid_columnconfigure(1, weight=0, uniform="")
@@ -233,7 +284,101 @@ def draw_status_notices():
                  justify="left", wraplength=width, padx=ui.px(16), pady=ui.px(12)).pack(fill="x", pady=(0, ui.px(6)))
 
 
-def draw_reservations():
+def tool_photo_image(url):
+    """The tool photo sized for the screen, or None. Kept between redraws."""
+    if not url:
+        return None
+    if url not in tool_photos:
+        data = station.tool_photo(url)
+        photo = None
+        if data:
+            try:
+                image = Image.open(io.BytesIO(data))
+                height = ui.px(TOOL_PHOTO_HEIGHT)
+                width = max(1, int(image.size[0] * height / image.size[1]))
+                if width > ui.px(TOOL_PHOTO_MAX_WIDTH):
+                    width = ui.px(TOOL_PHOTO_MAX_WIDTH)
+                    height = max(1, int(image.size[1] * width / image.size[0]))
+                photo = ImageTk.PhotoImage(image.convert("RGB").resize((width, height), Image.LANCZOS), master=root)
+            except Exception as error:
+                print(f"Could not show the tool photo: {error}")
+        if photo is None:
+            return None  # Try again on the next redraw
+        tool_photos[url] = photo
+    return tool_photos[url]
+
+
+def draw_tool(tool):
+    """Photo, name and description of the tool, above the prompt."""
+    if not tool or not (tool["title"] or tool["summary"]):
+        tool_frame.pack_forget()
+        return
+    tool_title_label.config(text=tool["title"])
+    tool_summary_label.config(text=tool["summary"])
+    if tool["summary"]:
+        tool_summary_label.pack(fill="x", pady=(ui.px(6), 0))
+    else:
+        tool_summary_label.pack_forget()
+    photo = tool_photo_image(tool["image"])
+    if photo:
+        tool_photo_label.config(image=photo)
+        tool_photo_label.image = photo
+        tool_photo_label.pack(side="left", anchor="n", padx=(0, ui.px(20)), before=tool_text)
+    else:
+        tool_photo_label.pack_forget()
+    tool_frame.pack(side="top", fill="x", before=login_inner)
+
+
+def extras_section(title):
+    """A titled block in the side card, with a rule above it."""
+    tk.Frame(extras_frame, bg=theme.BORDER, height=max(1, ui.px(1))).pack(fill="x", pady=(ui.px(18), ui.px(16)))
+    tk.Label(extras_frame, text=title, bg=theme.CARD, fg=theme.INK, font=ui.font(20, True), anchor="w").pack(fill="x")
+    section = tk.Frame(extras_frame, bg=theme.CARD)
+    section.pack(fill="x", pady=(ui.px(8), 0))
+    return section
+
+
+def draw_extras(tool):
+    """How to get the badge and who can help. True when anything was drawn."""
+    for widget in extras_frame.winfo_children():
+        widget.destroy()
+    if not tool:
+        return False
+    drawn = False
+    badge = tool["badge"]
+    if badge:
+        section = extras_section("Not badged yet?")
+        photo = ui.qr_photo(badge["url"], BADGE_QR_SIZE)
+        code = tk.Label(section, image=photo, bg=theme.CARD)
+        code.image = photo
+        code.pack(side="left", anchor="n", padx=(0, ui.px(16)))
+        text = tk.Frame(section, bg=theme.CARD)
+        text.pack(side="left", fill="x", expand=True, anchor="n")
+        heading = tk.Label(text, text=f"Scan to start the {badge.get('name') or 'badge'}", bg=theme.CARD,
+                           fg=theme.INK, font=ui.font(16, True), justify="left", anchor="w", wraplength=ui.px(240))
+        heading.pack(fill="x")
+        fit_beside(section, code, [heading])
+        for number, step in enumerate(badge.get("steps") or [], start=1):
+            tk.Label(text, text=f"{number}. {step}", bg=theme.CARD, fg=theme.MUTED, font=ui.font(15),
+                     anchor="w").pack(fill="x", pady=(ui.px(4), 0))
+        drawn = True
+    helpers = tool["helpers"]
+    channel = tool["slack_channel"]
+    if helpers or channel:
+        section = extras_section("Who can help")
+        if helpers:
+            names = tk.Label(section, text=station.names_line([h["name"] for h in helpers]), bg=theme.CARD,
+                             fg=theme.INK, font=ui.font(16, True), justify="left", anchor="w", wraplength=ui.px(300))
+            names.pack(fill="x")
+            section.bind("<Configure>", lambda event, label=names: label.config(wraplength=max(ui.px(120), event.width)))
+        if channel:
+            tk.Label(section, text=f"Ask in #{channel} on Slack", bg=theme.CARD, fg=theme.MUTED, font=ui.font(15),
+                     anchor="w").pack(fill="x", pady=(ui.px(4), 0))
+        drawn = True
+    return drawn
+
+
+def draw_reservations(limit=MAX_RESERVATIONS_SHOWN):
     for widget in reservations_list.winfo_children():
         widget.destroy()
     reservations = station.upcoming_reservations(config)
@@ -241,9 +386,9 @@ def draw_reservations():
         tk.Label(reservations_list, text="Nothing booked in the next 7 days.", bg=theme.CARD, fg=theme.MUTED,
                  font=ui.font(15), anchor="w").pack(fill="x")
         return
-    for reservation in reservations[:MAX_RESERVATIONS_SHOWN]:
+    for reservation in reservations[:limit]:
         draw_reservation(reservation)
-    hidden = len(reservations) - MAX_RESERVATIONS_SHOWN
+    hidden = len(reservations) - limit
     if hidden > 0:
         tk.Label(reservations_list, text=f"and {hidden} more", bg=theme.CARD, fg=theme.MUTED,
                  font=ui.font(14), anchor="w").pack(fill="x", pady=(ui.px(4), 0))

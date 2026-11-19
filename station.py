@@ -9,6 +9,7 @@ when the website is down.
 No GUI code lives here, so all of it can be tested without a display.
 """
 import csv
+import hashlib
 import json
 import os
 import sys
@@ -336,6 +337,69 @@ def reservation_parts(reservation):
     title = reservation.get("equipment") or "Reservation"
     who = " · ".join(part for part in (reservation.get("member"), reservation.get("purpose")) if part)
     return title, when, who
+
+
+IMAGE_TIMEOUT = 5
+
+
+def idle_tool(config):
+    """What the waiting screen says about the station's first tool, or None.
+
+    The website sends a short description, how to get the badge, and who can
+    help (first names). Older website versions send none of it, so every part
+    may be missing.
+    """
+    equipment = (config or {}).get("equipment") or []
+    if not equipment:
+        return None
+    item = equipment[0]
+    badge = item.get("badge") or None
+    if badge and not badge.get("url"):
+        badge = None
+    return {
+        "title": item.get("title") or "",
+        "summary": (item.get("summary") or "").strip(),
+        "image": item.get("image") or "",
+        "badge": badge,
+        "helpers": [h for h in (item.get("helpers") or []) if h.get("name")],
+        "slack_channel": (item.get("slack_channel") or "").lstrip("#"),
+    }
+
+
+def names_line(names):
+    """["Darcy", "Ruby", "Bob"] -> "Darcy, Ruby and Bob"."""
+    names = [n for n in names if n]
+    if len(names) < 2:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def tool_photo(url):
+    """The tool photo's bytes, from the website or the last saved copy.
+
+    Saved under the state folder so the screen keeps its photo in an outage.
+    None when there is no photo and nothing saved.
+    """
+    if not url:
+        return None
+    name = "tool-photo-" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
+    try:
+        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=IMAGE_TIMEOUT)
+        response.raise_for_status()
+        data = response.content
+        if data:
+            fd, tmp = tempfile.mkstemp(dir=state_dir(), prefix=name + ".")
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+            os.replace(tmp, state_path(name))
+            return data
+    except (requests.RequestException, OSError) as error:
+        print(f"Could not fetch the tool photo: {error}")
+    try:
+        with open(state_path(name), "rb") as handle:
+            return handle.read()
+    except OSError:
+        return None
 
 
 def status_notices(config):
