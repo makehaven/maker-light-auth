@@ -49,8 +49,13 @@ class ReportForm(tk.Frame):
                 self.choice(self.tools, item.get("title", "Tool"), self.tool, str(item.get("id", ""))).pack(
                     fill="x", pady=(0, ui.px(5)))
 
-        self.description_label = self.label(self, "What's wrong?", 15, True)
-        self.description_label.pack(fill="x", pady=(ui.px(10), ui.px(4)))
+        # The choices above already say what kind of problem; this asks for the
+        # details staff need to act (JR 11-19: "What's wrong?" read as the same
+        # question twice).
+        self.description_label = self.label(self, "Tell us more", 15, True)
+        self.description_label.pack(fill="x", pady=(ui.px(10), 0))
+        self.label(self, "What happened? Any error message on the tool?", 14, color=theme.MUTED).pack(
+            fill="x", pady=(0, ui.px(4)))
         self.description = tk.Text(self, height=3, width=44, font=ui.font(15), relief="flat", wrap="word",
                                    highlightthickness=ui.px(2), highlightbackground=theme.BORDER,
                                    highlightcolor=theme.BRAND, insertbackground=theme.BRAND,
@@ -79,7 +84,7 @@ class ReportForm(tk.Frame):
             self.error.config(text="Please choose what kind of problem it is.")
             return
         if not text:
-            self.error.config(text="Please say a little about what's wrong.")
+            self.error.config(text="Please add a few details.")
             return
         report = {"issue_type": issue, "description": text}
         if station.is_tool_issue(issue) and self.tool.get():
