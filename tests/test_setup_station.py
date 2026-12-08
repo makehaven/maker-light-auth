@@ -79,9 +79,31 @@ class SetupTests(unittest.TestCase):
         os.makedirs(os.path.dirname(python))
         open(python, "w", encoding="utf-8").close()
         with mock.patch.object(setup_station.subprocess, "run") as run:
+            run.return_value.returncode = 0
             self.assertEqual(python, setup_station.install(folder))
-        run.assert_called_once()
-        self.assertEqual(python, run.call_args[0][0][0])
+        commands = [call[0][0] for call in run.call_args_list]
+        self.assertEqual([python, python], [command[0] for command in commands])
+        self.assertNotIn("venv", [part for command in commands for part in command])
+
+    def test_a_half_made_environment_is_started_again(self):
+        """An earlier setup with the wrong Python leaves a folder with no working Python in it."""
+        folder = os.path.join(self.state, "environment")
+        os.makedirs(os.path.join(folder, "bin"))
+        with mock.patch.object(setup_station.subprocess, "run") as run:
+            setup_station.install(folder)
+        first = run.call_args_list[0][0][0]
+        self.assertEqual([sys.executable, "-m", "venv", "--clear", folder], first)
+
+    def test_a_broken_environment_is_started_again(self):
+        folder = os.path.join(self.state, "environment")
+        python = setup_station.environment_python(folder)
+        os.makedirs(os.path.dirname(python))
+        open(python, "w", encoding="utf-8").close()
+        with mock.patch.object(setup_station.subprocess, "run") as run:
+            run.return_value.returncode = 1
+            setup_station.install(folder)
+        commands = [call[0][0] for call in run.call_args_list]
+        self.assertIn([sys.executable, "-m", "venv", "--clear", folder], commands)
 
 
 class WebsiteTests(unittest.TestCase):

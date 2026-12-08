@@ -16,6 +16,24 @@ import theme
 
 WARNING_CHECK_MS = 30000
 DEFAULT_REFRESH_SECONDS = 900
+KEEP_ON_TOP_MS = 3000
+
+
+def raise_without_focus(window):
+    if sys.platform != "win32":
+        window.attributes('-topmost', True)
+        return
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    user32.SetWindowPos.restype = wintypes.BOOL
+    HWND_TOPMOST = wintypes.HWND(-1)
+    SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x0001, 0x0002, 0x0010
+    # wm frame is the outer window Windows stacks; winfo_id is Tk's inner one.
+    outer = int(window.wm_frame(), 16)
+    user32.SetWindowPos(outer, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE)
 
 
 class SessionTimerWindow:
@@ -41,6 +59,7 @@ class SessionTimerWindow:
 
         self.start_time = time.time()
         self.update_timer()
+        self.keep_on_top()
         self.check_reservations()
         self.root.after(self.refresh_ms(), self.start_refresh)
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
@@ -166,6 +185,19 @@ class SessionTimerWindow:
 
     def on_closing(self):
         pass
+
+    def keep_on_top(self):
+        """Setting topmost once isn't enough on Windows: a borderless window can
+        lose it, and tool software that puts itself on top covers the timer.
+        So it's put back every few seconds, without taking the keyboard from
+        whatever the member is typing in. Not while a popup is open, so the
+        timer never covers it."""
+        if self.popup is None or not self.popup.winfo_exists():
+            try:
+                raise_without_focus(self.root)
+            except Exception:  # Staying on top is a nicety; never stop the timer for it.
+                pass
+        self.root.after(KEEP_ON_TOP_MS, self.keep_on_top)
 
     def update_timer(self):
         elapsed_time = time.time() - self.start_time

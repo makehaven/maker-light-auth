@@ -25,11 +25,19 @@ def environment_python(folder):
     return os.path.join(folder, "bin", "python")
 
 
+def works(python):
+    if not os.path.exists(python):
+        return False
+    return subprocess.run([python, "-c", "pass"], capture_output=True).returncode == 0
+
+
 def install(folder):
     """Make the app's environment, or bring an existing one up to date."""
     python = environment_python(folder)
-    if not os.path.exists(python):
-        subprocess.run([sys.executable, "-m", "venv", folder], check=True)
+    if not works(python):
+        # Start clean: a missing Python may mean a half-made environment from
+        # an earlier failed setup, and a broken one a Python since uninstalled.
+        subprocess.run([sys.executable, "-m", "venv", "--clear", folder], check=True)
     subprocess.run(
         [python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
          "-r", os.path.join(APP_DIR, "requirements.txt")],
