@@ -518,14 +518,8 @@ def handle_access(identifier):
 
 def process_access_granted(data):
     """Handle processing for users granted access."""
-    user_info = {
-        'first_name': data[0].get('first_name'),
-        'last_name': data[0].get('last_name'),
-        'permission': station.permission_id(config),
-        'station': station.source_id(config),
-        'uuid': data[0].get('uuid'),
-    }
-    set_status(f"Welcome, {user_info['first_name']} {user_info['last_name']}.", "ok", clear=False)
+    user_info = station.member_from_answer(data[0], config)
+    set_status(station.welcome_text(user_info), "ok", clear=False)
     root.after(1500, lambda: close_and_start_session(user_info))
 
 

@@ -2,6 +2,7 @@
 
 Run from the repository root: python -m unittest discover -s tests
 """
+import csv
 import json
 import os
 import shutil
@@ -437,6 +438,25 @@ class DisplayTests(StationTestCase):
             lines = handle.read().splitlines()
         self.assertEqual(3, len(lines))
         self.assertTrue(lines[0].startswith("Timestamp,"))
+
+    def test_guest_is_welcomed_with_their_host_and_logged(self):
+        config = {"station": {"permission_id": "door", "source_id": "front_computer"}}
+        guest = station.member_from_answer(
+            {"first_name": "Jane", "last_name": "Guest", "uuid": "u1", "guest": True, "guest_of": "Sam"}, config)
+        self.assertEqual("Welcome, Jane Guest, guest of Sam.", station.welcome_text(guest))
+        self.assertEqual("front_computer", guest["station"])
+        member = station.member_from_answer({"first_name": "Ada", "last_name": "L", "uuid": "u2"}, config)
+        self.assertNotIn("guest_of", member)
+        self.assertEqual("Welcome, Ada L.", station.welcome_text(member))
+        no_host = station.member_from_answer({"first_name": "Jo", "guest": True}, config)
+        self.assertEqual("Welcome, Jo (guest).", station.welcome_text(no_host))
+
+        station.log_event("start", guest)
+        station.log_event("end", guest, duration="0:05:00")
+        with open(station.state_path("SessionLog.csv"), encoding="utf-8") as handle:
+            rows = list(csv.reader(handle))
+        self.assertEqual("Guest of Sam", rows[1][-1])
+        self.assertEqual("", rows[2][-1], "Only the start row names the host.")
 
 
 if __name__ == "__main__":

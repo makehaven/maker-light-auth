@@ -497,6 +497,32 @@ def chat_url(item):
     return item.get("chat_url") or item.get("url") or ""
 
 
+def member_from_answer(record, config):
+    """What a session keeps about the person a lookup let in.
+
+    A guest who checked in today can sign in at a Door station (website,
+    JR 12-08); the answer then names their host, for the welcome and the log.
+    """
+    member = {
+        "first_name": record.get("first_name"),
+        "last_name": record.get("last_name"),
+        "permission": permission_id(config),
+        "station": source_id(config),
+        "uuid": record.get("uuid"),
+    }
+    if record.get("guest"):
+        member["guest_of"] = record.get("guest_of") or ""
+    return member
+
+
+def welcome_text(member):
+    name = " ".join(part for part in (member.get("first_name"), member.get("last_name")) if part) or "there"
+    if "guest_of" in member:
+        host = member["guest_of"]
+        return f"Welcome, {name}, guest of {host}." if host else f"Welcome, {name} (guest)."
+    return f"Welcome, {name}."
+
+
 def chat_needs_login(item):
     """False when the website put a pass in the chat link (see the website's StationChatPass)."""
     return "pass=" not in (item.get("chat_url") or "")
@@ -545,6 +571,8 @@ def reservation_warning(config, within_minutes, member=None, now=None):
 def log_event(action, user_info=None, duration="", rating="", details=""):
     """Add a line to this computer's session log. Never allowed to stop a session."""
     user_info = user_info or {}
+    if action == "start" and not details and "guest_of" in user_info:
+        details = f"Guest of {user_info['guest_of']}" if user_info["guest_of"] else "Guest"
     row = [
         datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         action,
