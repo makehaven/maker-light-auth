@@ -393,6 +393,11 @@ class DisplayTests(StationTestCase):
         self.assertEqual("https://x/i/1", station.chat_url({"chat_url": None, "url": "https://x/i/1"}))
         self.assertEqual("", station.chat_url({}))
 
+    def test_chat_needs_login_only_without_a_pass(self):
+        self.assertFalse(station.chat_needs_login({"chat_url": "https://x/tool-chat/1?pass=123.7.abc"}))
+        self.assertTrue(station.chat_needs_login({"chat_url": "https://x/tool-chat/1"}))
+        self.assertTrue(station.chat_needs_login({"url": "https://x/i/1"}))
+
     def test_status_notices(self):
         config = {"equipment": [
             {"title": "Fine", "status": {"label": "Operational", "level": "ok"}},

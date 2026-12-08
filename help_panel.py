@@ -1,14 +1,21 @@
 """The timer's "Ask" window: the way to this tool's chat, manuals and page.
 
-The chat needs a MakeHaven login. Scanning the code uses the member's own phone.
-On this computer it opens in a throwaway browser, which forgets the login when
-the session ends. See station_browser.
+The chat link carries a pass from the website, so nobody has to log in to chat
+(JR 12-08). Scanning the code uses the member's own phone. On this computer it
+opens in a throwaway browser, which forgets everything when the session ends.
+See station_browser. On a website without passes the chat asks for a login.
 """
 import tkinter as tk
 
 import station
 import station_browser
 import theme
+
+
+LOGIN_NOTE = {
+    False: "No login needed.",
+    True: "You'll log in to MakeHaven first. On this computer, the login is erased when you end your session.",
+}
 
 
 class HelpPanel(tk.Frame):
@@ -42,8 +49,8 @@ class HelpPanel(tk.Frame):
 
         self.code = tk.Label(self, bg=theme.CARD)
         self.code.pack()
-        self.label(self, "You'll log in to MakeHaven first. On this computer, the login is erased when you end your session.",
-                   13, color=theme.MUTED).pack(pady=(ui.px(10), ui.px(14)))
+        self.login_note = self.label(self, "", 13, color=theme.MUTED)
+        self.login_note.pack(pady=(ui.px(10), ui.px(14)))
 
         buttons = tk.Frame(self, bg=theme.CARD)
         buttons.pack()
@@ -56,6 +63,7 @@ class HelpPanel(tk.Frame):
     def show_tool(self, item):
         self.item = item
         self.title.config(text=item.get("title", "This tool"))
+        self.login_note.config(text=LOGIN_NOTE[station.chat_needs_login(item)])
         photo = self.ui.qr_photo(station.chat_url(item), 220)
         self.code.config(image=photo)
         self.code.image = photo

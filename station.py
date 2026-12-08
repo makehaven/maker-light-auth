@@ -497,6 +497,11 @@ def chat_url(item):
     return item.get("chat_url") or item.get("url") or ""
 
 
+def chat_needs_login(item):
+    """False when the website put a pass in the chat link (see the website's StationChatPass)."""
+    return "pass=" not in (item.get("chat_url") or "")
+
+
 def short_name(first_name, last_name):
     """A name as the website writes it on reservations, e.g. "Jane D."."""
     first = (first_name or "").strip()
