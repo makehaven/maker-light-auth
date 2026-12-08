@@ -54,7 +54,9 @@ Issue a new pairing code and enter it on the new computer. The old computer keep
 
 **Reservations.** Someone else's reservation shows as a warning above the login prompt from an hour ahead, and on the session timer from 30 minutes ahead. It never ends a session. The timer keeps checking the website during a session, so it hears about a reservation made after the member logged in.
 
-**Ask.** The timer's Ask button leads to the tool's chat-only page on the website, by QR code on the member's phone or on this computer, and to the tool's page. The chat needs a MakeHaven login. On this computer pages open in a separate Chrome or Edge with a temporary profile, and ending the session closes it and deletes the profile, so the login can't reach the next person. Other browser windows aren't touched. If neither browser is installed, the normal browser opens and the ending screen asks the member to log out. A station with no tool has no Ask button.
+**Ask.** The timer's Ask button leads to the tool's chat-only page on the website, by QR code on the member's phone or on this computer, and to the tool's page. The chat link carries a pass from the website, so nobody logs in: it opens the chat for that tool for three hours, and the link itself expires about two hours after the config that carried it (the timer refreshes the config every 15 minutes, and the Ask button reads the newest link). A website without passes asks for a MakeHaven login instead. On this computer pages open in a separate Chrome or Edge with a temporary profile, and ending the session closes it and deletes the profile, so nothing reaches the next person. If neither browser is installed, the normal browser opens and the ending screen asks the member to log out. A station with no tool has no Ask button.
+
+**Browsers are reset after every session.** Members also open a browser themselves, to get a file from email or Drive. When a session ends, and when the login screen starts, every Chrome, Edge, Brave, Chromium and Firefox window of the station's account closes, and each browser profile loses its cookies, saved passwords, autofill, open tabs, site storage, history, cache and the name of any account signed in to the browser. Bookmarks, settings and extensions stay. Files the member downloaded stay. This runs only on Windows, since on anyone else's computer it would close their browser and sign them out; `MAKERAUTH_CLEAR_BROWSERS` changes that.
 
 **The access log.** Every member lookup appears in the website's access log under the station's source ID, with method `MakerAuth`, including lookups answered by the box, which forwards them. Session end, ratings and reset choices are only in this computer's `SessionLog.csv`.
 
@@ -80,6 +82,7 @@ These live outside the app folder, so updating the code can't touch them. On Win
 | `MAKERAUTH_WEBSITE_URL` | Use another website, such as a Pantheon test environment |
 | `MAKERAUTH_STATE_DIR` | Keep the key, config and log in another folder |
 | `MAKERAUTH_BROWSER` | Use this browser for pages opened during a session |
+| `MAKERAUTH_CLEAR_BROWSERS` | `0` stops closing browsers and erasing sign-ins after a session; `1` does it on Linux too. Never set `1` on your own computer. |
 | `MAKERAUTH_DEBUG=1` | Show a debug log on screen. It displays member emails, so never leave it on at a station. |
 
 ## Tests

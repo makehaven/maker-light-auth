@@ -3,8 +3,8 @@
 A station's computer is shared, and members have no easy way to log out of a
 website. So pages open in a separate Chrome or Edge with its own temporary
 profile. Ending the session closes that browser and deletes the profile, and the
-login goes with it, whether or not the member logged out. Any other browser
-windows on the computer use a different profile and aren't touched.
+login goes with it, whether or not the member logged out. Browsers the member
+opened themselves are handled by browser_reset.
 
 If the app stopped before it could clean up, the next start of the login screen
 does it. The profile folder is the only thing that identifies these browsers.

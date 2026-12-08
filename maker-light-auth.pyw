@@ -11,6 +11,7 @@ import tkinter as tk
 
 from PIL import Image, ImageTk
 
+import browser_reset
 import station
 import station_browser
 import theme
@@ -603,11 +604,16 @@ def run_station():
     schedule_refresh()
 
 
+def clean_up_browsers():
+    station_browser.close_session()
+    browser_reset.reset()
+
+
 def start():
     global key, config, website_up
     root.update()
     # Only left over if the last session never reached its end.
-    threading.Thread(target=station_browser.close_session, daemon=True).start()
+    threading.Thread(target=clean_up_browsers, daemon=True).start()
     key = station.load_key()
     if not key:
         show_pairing()

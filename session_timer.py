@@ -7,6 +7,7 @@ import threading
 import time
 import tkinter as tk
 
+import browser_reset
 import help_panel
 import report_form
 import station
@@ -175,8 +176,11 @@ class SessionTimerWindow:
         form.description.focus_force()
 
     def open_help(self):
+        # The chat links carry a pass that expires, and the refresh above keeps
+        # the saved config's links fresh, so read them now, not at the start.
+        equipment = (station.load_saved_config() or {}).get("equipment") or self.equipment
         window = self.open_popup("Ask about this tool")
-        help_panel.HelpPanel(window, self.ui, self.equipment, window.destroy, self.note_browser_used).pack(
+        help_panel.HelpPanel(window, self.ui, equipment, window.destroy, self.note_browser_used).pack(
             fill="both", expand=True)
         self.center_popup()
 
@@ -210,7 +214,9 @@ class SessionTimerWindow:
 
         duration = str(datetime.timedelta(seconds=int(time.time() - self.start_time)))
         station.log_event("end", self.user_info, duration=duration)
-        station_browser.close_session()  # Before the next screen, so no login outlasts the session.
+        # Before the next screen, so no login outlasts the session.
+        station_browser.close_session()
+        browser_reset.reset()
 
         script_dir = os.path.dirname(os.path.abspath(__file__))
         display = (station.load_saved_config() or {}).get("display") or {}
